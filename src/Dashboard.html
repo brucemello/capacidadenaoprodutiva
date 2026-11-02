@@ -97,7 +97,7 @@
 
     /* ---------- Ranking ---------- */
     .rank { display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow-y: auto; padding-right: 4px; }
-    .rank-item { display: grid; grid-template-columns: 28px 1fr 64px; gap: 10px; align-items: center; }
+    .rank-item { display: grid; grid-template-columns: 28px 1fr 82px; gap: 10px; align-items: center; }
     .avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #fff; }
     .rank-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rank-team { font-size: 10.5px; color: var(--ink-3); font-weight: 500; }
@@ -140,6 +140,18 @@
     .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(120px); background: var(--navy); color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 600; font-size: 13px; box-shadow: var(--shadow); transition: transform .3s; max-width: 80vw; z-index: 60; }
     .toast.show { transform: translateX(-50%) translateY(0); }
     .toast.err { background: #b91c1c; }
+    .q { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 800; font-style: normal;
+         background: #eef2f8; color: var(--ink-2); border: 1px solid #dbe3ef; cursor: help; margin-left: 5px; vertical-align: middle; line-height: 1; text-transform: none; letter-spacing: 0; flex: none; }
+    .q:hover, .q:focus { background: var(--teal); color: #fff; border-color: var(--teal); outline: none; }
+    #tip { position: fixed; z-index: 9999; max-width: 390px; background: #0b1f3a; color: #e8eef7; border-radius: 12px; padding: 12px 14px; font-size: 12px; line-height: 1.5;
+           box-shadow: 0 10px 30px rgba(0,0,0,.28); pointer-events: none; opacity: 0; transition: opacity .12s; }
+    #tip.on { opacity: 1; }
+    #tip .mt { font-weight: 800; font-size: 12.5px; margin-bottom: 6px; color: #fff; }
+    #tip .mf { font-family: Consolas, 'Courier New', monospace; font-size: 11.5px; background: rgba(255,255,255,.08); border-radius: 6px; padding: 5px 8px; margin: 4px 0; }
+    #tip .mc { font-family: Consolas, 'Courier New', monospace; font-size: 12px; color: #9dd2ff; font-weight: 700; margin: 2px 0 6px 8px; }
+    #tip .mn { color: #b8c4d4; font-size: 11.5px; margin-top: 5px; }
+    #tip .mn b { color: #fff; }
+    #tip hr { border: 0; border-top: 1px solid rgba(255,255,255,.12); margin: 8px 0; }
 
     footer { text-align: center; font-size: 11.5px; color: var(--ink-3); padding: 6px 0 22px; }
     footer a { color: var(--teal); font-weight: 600; text-decoration: none; }
@@ -288,6 +300,7 @@
 <body>
   <div class="loader" id="loader"><div><div class="spinner"></div><p id="loaderMsg">Carregando indicadores…</p></div></div>
   <div class="toast" id="toast"></div>
+  <div id="tip" role="tooltip"></div>
 
   <header class="hero">
     <div class="hero-top">
@@ -576,6 +589,7 @@
       const mes = $('fMes').value;
       if (!mes) { renderVazio(); return; }
       $('dashVazio').hidden = true; $('conteudo').hidden = false;
+      MEM = [];
       const linhas = filtrar(mes);
       const tSelV = $('fTime').value;
       if (tSelV !== TODOS && !linhas.length) { renderSemDadosTime(tSelV, mes); return; }
@@ -628,14 +642,61 @@
       return `<div class="delta ${melhor ? 'good' : 'bad'}">${diff > 0 ? '▲' : '▼'} ${txt} vs mês anterior</div>`;
     }
 
+    /* ---------- memória de cálculo (?) ---------- */
+    let MEM = [];
+    const q = html => { MEM.push(html); return `<i class="q" tabindex="0" role="button" aria-label="Memória de cálculo" data-mem="${MEM.length - 1}">?</i>`; };
+    const bloco = (t, partes) => `<div class="mt">${t}</div>${partes.join('')}`;
+    const mf = t => `<div class="mf">${t}</div>`, mc = t => `<div class="mc">${t}</div>`, mn = t => `<div class="mn">${t}</div>`;
+    const hh = v => fmtH(v) + 'h', pp = v => fmtP(v, 2);
+    const NOTA_NP = 'Por pessoa e por dia útil: <b>máx(esperado do dia − apontado do dia, 0)</b>. Horas a mais num dia não compensam a falta de outro dia nem de outra pessoa.';
+    const NOTA_ESP = 'Dias úteis (sem fins de semana e feriados) × 8h, só de quem está como <b>SIM</b> e dentro da vigência na capacidade, menos as ausências justificadas.';
+    function memPct(o, quem) {
+      const [st] = statusPerc(o.perc), bruta = o.esp + (o.aus || 0);
+      return bloco('% Não produtivo · ' + esc(quem), [
+        mf('% = horas não produtivas ÷ horas esperadas'), mc(`= ${hh(o.np)} ÷ ${hh(o.esp)} = ${pp(o.perc)}`),
+        mn(`Faixas: até 10% saudável · até 20% atenção · acima crítico. Situação: <b>${st}</b>`), '<hr>',
+        mf('esperadas = capacidade bruta − ausências'), mc(`= ${hh(bruta)} − ${hh(o.aus || 0)} = ${hh(o.esp)}`),
+        mf('não produtivas = Σ falta de apontamento por dia'), mc('= ' + hh(o.np)),
+        o.exc > 0.05 ? mn(`Esperadas − apontadas = ${hh(o.esp)} − ${hh(o.ap)} = ${hh(o.esp - o.ap)}. A diferença para ${hh(o.np)} são <b>${hh(o.exc)} excedentes</b>, que não abatem as faltas.`) : '',
+        mn(NOTA_NP)
+      ]);
+    }
+    const memDelta = (at, ant, tipo) => bloco('Variação vs mês anterior', [
+      mf('variação = valor do mês − valor do mês anterior'),
+      mc(tipo === 'p' ? `= ${pp(at)} − ${pp(ant)} = ${((at - ant) * 100 > 0 ? '+' : '') + fmtH((at - ant) * 100, 2)} p.p.` : `= ${hh(at)} − ${hh(ant)} = ${(at - ant > 0 ? '+' : '') + hh(at - ant)}`),
+      mn(tipo === 'p' ? 'p.p. = pontos percentuais. Negativo é melhora.' : 'Negativo é melhora.')]);
+    function tipMostrar(el) {
+      const tip = $('tip'), i = el.getAttribute('data-mem');
+      if (i === null || !MEM[+i]) return;
+      tip.innerHTML = MEM[+i]; tip.classList.add('on');
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, hg = tip.offsetHeight, m = 8;
+      let top = r.bottom + 8; if (top + hg > innerHeight - m) top = Math.max(m, r.top - hg - 8);
+      tip.style.left = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), innerWidth - w - m) + 'px'; tip.style.top = top + 'px';
+    }
+    const tipEsconder = () => $('tip').classList.remove('on');
+    let tipFixo = null;
+    document.addEventListener('mouseover', e => { const a = e.target.closest('[data-mem]'); if (a && !tipFixo) tipMostrar(a); });
+    document.addEventListener('mouseout', e => { const a = e.target.closest('[data-mem]'); if (a && !tipFixo && !a.contains(e.relatedTarget)) tipEsconder(); });
+    document.addEventListener('focusin', e => { const a = e.target.closest('[data-mem]'); if (a) tipMostrar(a); });
+    document.addEventListener('focusout', () => { if (!tipFixo) tipEsconder(); });
+    document.addEventListener('click', e => {
+      const a = e.target.closest('[data-mem]');
+      if (!a) { tipFixo = null; tipEsconder(); return; }
+      e.stopPropagation(); e.preventDefault();            // não ordena a tabela ao clicar no ?
+      if (tipFixo === a) { tipFixo = null; tipEsconder(); } else { tipFixo = a; tipMostrar(a); }
+    }, true);
+    addEventListener('scroll', () => { tipFixo = null; tipEsconder(); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { tipFixo = null; tipEsconder(); } });
+
     function renderKpis(a, b, temB, fora) {
       const cor = corPerc(a.perc);
       const [stTxt, stCls] = statusPerc(a.perc);
       const C = 2 * Math.PI * 44;
       const fill = Math.min(a.perc / 0.4, 1) * C; // escala visual: 40% = anel cheio
-      const card = (label, icon, accent, valor, unidade, deltaHtml) => `
+      const quem = $('fTime').value === TODOS ? 'todos os times' : $('fTime').value;
+      const card = (label, icon, accent, valor, unidade, deltaHtml, memo) => `
         <div class="card kpi" style="--accent:${accent}">
-          <div class="kpi-top"><span class="kpi-label">${label}</span><span class="kpi-icon">${icon}</span></div>
+          <div class="kpi-top"><span class="kpi-label">${label}${memo ? q(memo) : ''}</span><span class="kpi-icon">${icon}</span></div>
           <div><div class="kpi-value">${valor}${unidade ? `<small>${unidade}</small>` : ''}</div>${deltaHtml}</div>
         </div>`;
       $('kpis').innerHTML = `
@@ -646,18 +707,27 @@
             <div class="ring-val" style="color:${cor}">${fmtP(a.perc)}</div>
           </div>
           <div>
-            <div class="kpi-label">% Não produtivo</div>
+            <div class="kpi-label">% Não produtivo${q(memPct(a, quem) + ($('fTime').value === TODOS ? mn('Vários times: <b>Σ não produtivas ÷ Σ esperadas</b>, não a média dos percentuais.') : ''))}</div>
             <div class="status-pill ${stCls}">● ${stTxt}</div>
-            ${delta(a.perc, b.perc, temB, true, 'p')}
-            ${a.aus > 0 ? `<div class="delta neutral" title="Sem abater ausências justificadas">Sem abater ausências: ${fmtP(a.percBruto)}</div>` : ''}
+            ${delta(a.perc, b.perc, temB, true, 'p').replace('</div>', temB ? q(memDelta(a.perc, b.perc, 'p')) + '</div>' : '</div>')}
+            ${a.aus > 0 ? `<div class="delta neutral">Sem abater ausências: ${fmtP(a.percBruto)}${q(bloco('% sem abater ausências', [mf('(não produtivas + ausências) ÷ capacidade bruta'), mc(`= (${hh(a.np)} + ${hh(a.aus)}) ÷ ${hh(a.bruta)} = ${pp(a.percBruto)}`), mn('Mostra quanto seria o % se férias, folgas e consultas não fossem justificadas. Serve só de comparação.')]))}</div>` : ''}
           </div>
         </div>
-        ${card('Horas esperadas', '🎯', '#3b82f6', fmtH(a.esp, 0), 'h', a.aus > 0 ? `<div class="delta neutral">de ${fmtH(a.bruta, 0)}h de capacidade bruta</div>` : delta(a.esp, b.esp, temB, false, 'h').replace(/delta (good|bad)/, 'delta neutral'))}
-        ${card('Horas apontadas', '⏱️', '#10b981', fmtH(a.ap), 'h', `<div class="delta neutral">${fmtP(a.cobertura)} da meta</div>`)}
-        ${card('Não produtivas', '⚠️', '#ef4444', fmtH(a.np), 'h', delta(a.np, b.np, temB, true, 'h'))}
-        ${card('Horas excedentes', '🚀', '#f97316', fmtH(a.exc), 'h', delta(a.exc, b.exc, temB, true, 'h'))}
-        ${card('Ausências justificadas', '🌴', '#8b5cf6', fmtH(a.aus), 'h', `<div class="delta neutral">${fmtP(a.percAus)} da capacidade bruta</div>`)}
-        ${card('Na capacidade', '👥', '#0ea5e9', a.pessoas.size, '', `<div class="delta neutral">${fora} fora da capacidade (NÃO)</div>`)}
+        ${card('Horas esperadas', '🎯', '#3b82f6', fmtH(a.esp, 0), 'h', a.aus > 0 ? `<div class="delta neutral">de ${fmtH(a.bruta, 0)}h de capacidade bruta</div>` : delta(a.esp, b.esp, temB, false, 'h').replace(/delta (good|bad)/, 'delta neutral'),
+          bloco('Horas esperadas', [mf('esperadas = capacidade bruta − ausências justificadas'), mc(`= ${hh(a.bruta)} − ${hh(a.aus)} = ${hh(a.esp)}`), mn(NOTA_ESP)]))}
+        ${card('Horas apontadas', '⏱️', '#10b981', fmtH(a.ap), 'h', `<div class="delta neutral">${fmtP(a.cobertura)} da meta</div>`,
+          bloco('Horas apontadas', [mf('Σ horas apontadas no Tempo no mês'), mc('= ' + hh(a.ap)), mf('% da meta = apontadas ÷ esperadas'), mc(`= ${hh(a.ap)} ÷ ${hh(a.esp)} = ${fmtP(a.cobertura)}`), mn('Pode passar de 100% quando há horas excedentes.')]))}
+        ${card('Não produtivas', '⚠️', '#ef4444', fmtH(a.np), 'h', delta(a.np, b.np, temB, true, 'h'),
+          bloco('Horas não produtivas', [mf('Σ por pessoa e dia útil: máx(esperado − apontado, 0)'), mc('= ' + hh(a.np)), mn(NOTA_NP),
+            a.exc > 0.05 ? '<hr>' + mf('por que não é esperadas − apontadas?') + mc(`${hh(a.esp)} − ${hh(a.ap)} = ${hh(a.esp - a.ap)}`) + mn(`Os ${hh(a.exc)} de diferença são horas excedentes, que não abatem as faltas.`) : '',
+            temB ? '<hr>' + mf('vs mês anterior') + mc(`${hh(a.np)} − ${hh(b.np)} = ${(a.np - b.np > 0 ? '+' : '') + hh(a.np - b.np)}`) : '']))}
+        ${card('Horas excedentes', '🚀', '#f97316', fmtH(a.exc), 'h', delta(a.exc, b.exc, temB, true, 'h'),
+          bloco('Horas excedentes', [mf('Σ por pessoa: máx(apontadas − esperadas, 0)'), mc('= ' + hh(a.exc)), mn('Horas apontadas acima do esperado no mês, por colaborador. Não reduzem as horas não produtivas de outras pessoas.')]))}
+        ${card('Ausências justificadas', '🌴', '#8b5cf6', fmtH(a.aus), 'h', `<div class="delta neutral">${fmtP(a.percAus)} da capacidade bruta</div>`,
+          bloco('Ausências justificadas', [mf('Σ horas de ausência em dias úteis'), mc('= ' + hh(a.aus)), mf('% da capacidade bruta = ausências ÷ capacidade bruta'), mc(`= ${hh(a.aus)} ÷ ${hh(a.bruta)} = ${pp(a.percAus)}`),
+            mn('Férias e folgas (planilha de férias), eventos da agenda de ausências e lançamentos manuais. Dia inteiro = 8h; parcial = horas do evento. Já saem das horas esperadas.')]))}
+        ${card('Na capacidade', '👥', '#0ea5e9', a.pessoas.size, '', `<div class="delta neutral">${fora} fora da capacidade (NÃO)</div>`,
+          bloco('Pessoas na capacidade', [mc(`${a.pessoas.size} com SIM e dentro da vigência no mês`), mn(`${fora} marcada(s) como NÃO na CONFIG_TIME (emprestadas, contas duplicadas etc.) ficam fora de todo o cálculo.`)]))}
       `;
     }
 
@@ -671,7 +741,7 @@
         m[r.time].esp += r.esperadas; m[r.time].np += r.naoProdutivas;
       });
       const tSel = $('fTime').value;
-      const lista = Object.entries(m).map(([t, v]) => ({ t, p: v.esp ? v.np / v.esp : 0 })).sort((x, y) => y.p - x.p);
+      const lista = Object.entries(m).map(([t, v]) => ({ t, p: v.esp ? v.np / v.esp : 0, esp: v.esp, np: v.np })).sort((x, y) => y.p - x.p);
       charts.times = new Chart($('chTimes'), {
         type: 'bar',
         data: {
@@ -686,7 +756,8 @@
           indexAxis: 'y', maintainAspectRatio: false,
           plugins: {
             legend: { display: false },
-            tooltip: { callbacks: { label: c => ' ' + c.raw.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '% não produtivo' } },
+            tooltip: { callbacks: { label: c => ' ' + c.raw.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '% não produtivo',
+              afterBody: it => { const x = lista[it[0].dataIndex]; return ['', 'não produtivas ÷ esperadas', `${fmtH(x.np)}h ÷ ${fmtH(x.esp)}h = ${fmtP(x.p, 2)}`]; } } },
             datalabels: { display: true, anchor: 'end', align: 'end', color: '#0b1b33', font: { weight: 700 }, formatter: v => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' }
           },
           scales: {
@@ -718,7 +789,8 @@
         options: {
           maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
           plugins: { legend: { position: 'bottom' },
-            tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.dataset.yAxisID === 'y1' ? c.raw.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' : fmtH(c.raw) + 'h'}` } } },
+            tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.dataset.yAxisID === 'y1' ? c.raw.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' : fmtH(c.raw) + 'h'}`,
+              afterBody: it => { const x = serie[it[0].dataIndex]; return x.esp ? ['', '% = não produtivas ÷ esperadas', `${fmtH(x.np)}h ÷ ${fmtH(x.esp)}h = ${fmtP(x.perc, 2)}`] : []; } } } },
           scales: {
             y: { beginAtZero: true, grid: { color: '#eef2f8' }, ticks: { callback: v => v.toLocaleString('pt-BR') + 'h' } },
             y1: { beginAtZero: true, position: 'right', suggestedMax: 30, grid: { display: false }, ticks: { callback: v => v + '%' } },
@@ -769,7 +841,7 @@
             <div class="rank-name">${esc(c.nome)} <span class="rank-team">· ${esc(c.time)}</span></div>
             <div class="bar"><span style="width:${(c.perc / max) * 100}%;background:linear-gradient(90deg, ${corPerc(c.perc)}aa, ${corPerc(c.perc)})"></span></div>
           </div>
-          <div class="rank-val" style="color:${corPerc(c.perc)}">${fmtP(c.perc)}</div>
+          <div class="rank-val" style="color:${corPerc(c.perc)};white-space:nowrap">${fmtP(c.perc)}${q(memPct(c, c.nome))}</div>
         </div>`).join('') : '<div class="empty">Sem colaboradores no filtro.</div>';
     }
 
@@ -821,7 +893,10 @@
           const ausTotal = d && d.diaUtil && d.ausencia >= meta - 0.01 && d.horas <= 0;
           const txt = !d || !d.diaUtil ? '' : ausTotal ? 'A' : (Math.round(d.horas * 10) / 10).toString().replace('.', ',');
           const parcial = d && d.diaUtil && d.ausencia > 0 && !ausTotal;
-          const tip = `${p.nome} · ${dt.split('-').reverse().join('/')} · ${d ? fmtH(d.horas) + 'h apontadas' : '—'}${d && d.ausencia > 0 ? ` · ausência ${fmtH(d.ausencia)}h: ${d.motivo}` : ''}`;
+          const espDia = d && d.diaUtil ? Math.max(meta - (d.ausencia || 0), 0) : 0;
+          const tip = `${p.nome} · ${dt.split('-').reverse().join('/')}\n` + (!d ? '—' : !d.diaUtil ? 'Não é dia útil (fim de semana ou feriado)' :
+            `Esperado do dia = ${fmtH(meta)}h − ${fmtH(d.ausencia || 0)}h de ausência = ${fmtH(espDia)}h\nApontado = ${fmtH(d.horas)}h\nNão produtivo = máx(${fmtH(espDia)} − ${fmtH(d.horas)}, 0) = ${fmtH(Math.max(espDia - d.horas, 0))}h` +
+            (d.horas > espDia ? `\nExcedente = ${fmtH(d.horas - espDia)}h` : '') + (d.ausencia > 0 ? `\nAusência: ${d.motivo}` : ''));
           return `<td class="cell" style="background:${bg};color:${fg};${parcial ? 'box-shadow:inset 0 -4px 0 #7c3aed;' : ''}" title="${esc(tip)}">${txt}</td>`;
         }).join('')}</tr>`).join('');
       $('heatmap').innerHTML = `<table class="heat"><thead><tr><th></th>${cab}</tr></thead><tbody>${linhas}</tbody></table>`;
@@ -837,7 +912,14 @@
       const cols = [['nome', 'Colaborador'], ['time', 'Time'], ['esp', 'Esperadas', 1], ['ap', 'Apontadas', 1], ['np', 'Não produtivas', 1], ['exc', 'Excedentes', 1], ['aus', 'Ausências', 1], ['perc', '% Não prod.', 1], ['status', 'Status']];
       const seta = c => ordem.col === c ? (ordem.dir > 0 ? ' ↑' : ' ↓') : '';
       $('tblSub').textContent = `${lista.length} colaborador(es) · clique no cabeçalho para ordenar`;
-      $('tabela').innerHTML = `<thead><tr>${cols.map(([k, t, n]) => `<th class="${n ? 'num' : ''}" data-col="${k}">${t}${seta(k)}</th>`).join('')}</tr></thead>
+      const HQ = {
+        esp: bloco('Horas esperadas', [mf('dias úteis × 8h − ausências justificadas'), mn(NOTA_ESP)]),
+        np: bloco('Horas não produtivas', [mf('Σ máx(esperado do dia − apontado do dia, 0)'), mn(NOTA_NP)]),
+        exc: bloco('Horas excedentes', [mf('máx(apontadas − esperadas, 0)')]),
+        aus: bloco('Ausências', [mf('Σ horas de férias, folgas e ausências em dias úteis'), mn('Já descontadas das horas esperadas.')]),
+        perc: bloco('% Não produtivo', [mf('não produtivas ÷ esperadas'), mn('Passe o mouse no ? de cada linha para ver a conta da pessoa.')])
+      };
+      $('tabela').innerHTML = `<thead><tr>${cols.map(([k, t, n]) => `<th class="${n ? 'num' : ''}" data-col="${k}">${t}${HQ[k] ? q(HQ[k]) : ''}${seta(k)}</th>`).join('')}</tr></thead>
         <tbody>${lista.map(c => { const [st, cls] = statusPerc(c.perc); return `<tr>
           <td><span class="avatar" style="display:inline-grid;width:24px;height:24px;font-size:10px;vertical-align:middle;margin-right:8px;background:${corPessoa(c.nome)}">${esc(iniciais(c.nome))}</span><b>${esc(c.nome)}</b></td>
           <td>${esc(c.time)}</td>
@@ -845,7 +927,7 @@
           <td class="num" style="color:${c.np > 0 ? '#ef4444' : 'inherit'};font-weight:700">${fmtH(c.np)}h</td>
           <td class="num" style="color:${c.exc > 0 ? '#f97316' : 'inherit'};font-weight:700">${fmtH(c.exc)}h</td>
           <td class="num" style="color:${c.aus > 0 ? '#7c3aed' : 'inherit'};font-weight:700">${fmtH(c.aus)}h</td>
-          <td class="num" style="color:${corPerc(c.perc)};font-weight:800">${fmtP(c.perc)}</td>
+          <td class="num" style="color:${corPerc(c.perc)};font-weight:800;white-space:nowrap">${fmtP(c.perc)}${q(memPct(c, c.nome) + mn(`Dias úteis estimados: ${fmtH((c.esp + c.aus) / 8, 1)} (${hh(c.esp + c.aus)} ÷ 8h)`))}</td>
           <td><span class="chip ${cls}">${st}</span></td></tr>`; }).join('')}</tbody>`;
       $('tabela').querySelectorAll('th').forEach(th => th.onclick = () => {
         const col = th.dataset.col === 'status' ? 'perc' : th.dataset.col;
