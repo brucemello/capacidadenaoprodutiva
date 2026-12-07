@@ -200,7 +200,7 @@ function buscarEProcessarMesFechado_(timeSelecionado, mesRef) {
   times.forEach(time => {
     // Um time pode ter vários Team IDs no Tempo (ex.: TSS = 1294, 895)
     const idsTime = idsDoTime_(time.teamId);
-    const worklogs = deduplicarWorklogs_([].concat.apply([], idsTime.map(id => buscarWorklogsTempo_(cfg, id, periodo.deIso, periodo.ateIso))));
+    let worklogs = deduplicarWorklogs_([].concat.apply([], idsTime.map(id => buscarWorklogsTempo_(cfg, id, periodo.deIso, periodo.ateIso))));
     const membros = [];
     const vistosMembros = {};
     idsTime.forEach(id => buscarMembrosTime_(cfg, id, periodo).forEach(m => {
@@ -210,6 +210,13 @@ function buscarEProcessarMesFechado_(timeSelecionado, mesRef) {
     }));
 
     membros.forEach(m => { if (m.key) cacheUsuarios[m.key.toLowerCase()] = m; });
+
+    // Apontamentos dos MEMBROS do time em qualquer equipe/atributo (como a folha de horas da equipe no Tempo):
+    // a busca por Team ID só traz os registros marcados com aquela equipe, e quem lança sem a equipe (ou com outra) ficava com 0h.
+    try {
+      const chaves = membros.map(m => m.key).filter(Boolean);
+      if (chaves.length) worklogs = deduplicarWorklogs_(worklogs.concat(buscarWorklogsPorPessoas_(cfg, chaves, periodo.deIso, periodo.ateIso)));
+    } catch (e) { Logger.log('Aviso: apontamentos por pessoa (' + time.nome + '): ' + e); }
 
     // Resolve worker (chave JIRAUSERxxx) -> username / nome
     const chavesSemNome = [];
@@ -309,6 +316,22 @@ function deduplicarWorklogs_(lista) {
 /* =============================================================================
  * CHAMADAS HTTP
  * ===========================================================================*/
+/** Tempo Timesheets (Server/DC): apontamentos de uma lista de pessoas (chaves JIRAUSER…), em lotes. */
+function buscarWorklogsPorPessoas_(cfg, chaves, deIso, ateIso) {
+  const out = [];
+  for (let i = 0; i < chaves.length; i += 40) {
+    const resp = fetchComDiagnostico_(cfg, `${cfg.jiraBaseUrl}/rest/tempo-timesheets/4/worklogs/search`, {
+      method: 'post', contentType: 'application/json', headers: { Authorization: `Bearer ${cfg.jiraToken}` },
+      payload: JSON.stringify({ from: deIso, to: ateIso, worker: chaves.slice(i, i + 40) }), muteHttpExceptions: true
+    });
+    const code = resp.getResponseCode();
+    if (code < 200 || code >= 300) { Logger.log('Aviso: busca por pessoa devolveu ' + code + ': ' + resp.getContentText().substring(0, 200)); continue; }
+    const json = JSON.parse(resp.getContentText());
+    (Array.isArray(json) ? json : (json.results || [])).forEach(w => out.push(w));
+  }
+  return out;
+}
+
 function buscarWorklogsTempo_(cfg, teamId, deIso, ateIso) {
   const headers = { Authorization: `Bearer ${cfg.jiraToken}` };
 
