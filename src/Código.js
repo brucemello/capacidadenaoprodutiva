@@ -221,6 +221,18 @@ function processarTimesheetMensal(timeSelecionado, opcoes) {
     'Horas ausência (abatidas)', 'Ausência (motivo)'
   ]];
 
+  // Ajustes manuais (coluna G) e observações (N) da TIMESHEET atual: reaplicados no reprocessamento (antes eram descartados)
+  const ajustesAntes = {};
+  try {
+    const old = shTimesheet.getDataRange().getValues();
+    for (let r = 1; r < old.length; r++) {
+      const g = old[r][6], obs = old[r][13];
+      if ((g === '' || g === null) && !obs) continue;
+      const dObj = normalizarData_(old[r][4]); if (!dObj || isNaN(dObj.getTime())) continue;
+      ajustesAntes[String(old[r][3]).trim().toLowerCase() + '|' + Utilities.formatDate(dObj, CONFIG.TIMEZONE, 'yyyy-MM-dd')] = { g: g, obs: obs || '' };
+    }
+  } catch (e) { Logger.log('Aviso: ajustes manuais anteriores não lidos: ' + e); }
+
   const usuariosMapeados = Object.keys(configTime);
   Object.keys(mapaUsuariosNomes).forEach(u => {
     if (!configTime[u]) usuariosMapeados.push(u);
@@ -262,12 +274,14 @@ function processarTimesheetMensal(timeSelecionado, opcoes) {
       
       const aus = (diaUtil && considerarFinal === 'SIM') ? horasAbatidasNoDia_(mapaAusencias, userChave, dataChave) : { horas: 0, descricao: '' };
       const horasEsperadas = (diaUtil && considerarFinal === 'SIM') ? Math.max(CONFIG.HORAS_DIA - aus.horas, 0) : 0;
-      const horasNaoProdutivas = Math.max(horasEsperadas - horasApontadas, 0);
+      const ajA = ajustesAntes[chaveLookup], temAj = !!ajA && ajA.g !== '' && ajA.g !== null && ajA.g !== undefined;
+      const horasFinais = temAj ? converterNumero_(ajA.g) : horasApontadas;
+      const horasNaoProdutivas = Math.max(horasEsperadas - horasFinais, 0);
       const percNaoProdutivo = horasEsperadas > 0 ? horasNaoProdutivas / horasEsperadas : 0;
 
       saida.push([
         mesReferencia, conf.time, conf.nomeOriginal, userChave, diaObj, horasApontadas, 
-        '', horasApontadas, diaUtilTexto, considerarFinal, horasEsperadas, horasNaoProdutivas, percNaoProdutivo, '',
+        temAj ? ajA.g : '', horasFinais, diaUtilTexto, considerarFinal, horasEsperadas, horasNaoProdutivas, percNaoProdutivo, ajA ? ajA.obs : '',
         aus.horas, aus.descricao
       ]);
     });

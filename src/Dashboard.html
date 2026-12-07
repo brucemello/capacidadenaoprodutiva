@@ -411,7 +411,7 @@
         <section class="card">
           <div class="card-head"><div><h2>Rotina automática</h2><div class="card-sub">Executa sozinha todo mês, sem ninguém abrir a planilha</div></div></div>
           <div class="switch-line">
-            <div><b>Todo dia 3, às 7h</b><div class="card-sub">Busca o mês fechado anterior de todos os times com Team ID</div></div>
+            <div><b>Dias 1 a 10, às 6h (e dia 3 às 7h)</b><div class="card-sub">Reprocessa todo dia o mês fechado anterior de todos os times com Team ID (apontamentos atrasados entram sozinhos; ajustes manuais da coluna G são mantidos)</div></div>
             <span class="chip" id="gRotinaStatus">…</span>
           </div>
           <button class="btn btn-line" id="btnRotina">…</button>
@@ -1430,7 +1430,7 @@
         { p: 'Alguém aparece com muita hora não produtiva, mas estava de férias.', r: '<p>As férias não estão em nenhuma fonte, ou o evento da agenda não tem o nome da pessoa. Confira a lista em Controle › Ausências; se faltar, lance no Timesheet.</p>' },
         { p: 'Como tiro alguém das contas?', r: '<p>Em Controle › Colaboradores, <b>Capacidade = NÃO</b>. Se a pessoa entrou ou saiu no meio do mês, use as datas de início/fim.</p>' },
         { p: 'Um time não aparece na geração.', r: '<p>Falta o Team ID em Controle › Times.</p>' },
-        { p: 'Apontamentos atrasados vão entrar?', r: '<p>A rotina gera o mês fechado no dia 3. Se alguém apontou depois disso, use <b>⟳ Reprocessar mês</b> no Dashboard.</p>' },
+        { p: 'Apontamentos atrasados vão entrar?', r: '<p>Sim: dos dias 1 a 10 a rotina reprocessa o mês fechado todo dia às 6h. Se precisar na hora, use <b>⟳ Reprocessar mês</b> no Dashboard.</p>' },
         { p: 'Por que o saldo é positivo e mesmo assim há horas não produtivas?', r: '<p>Excedentes de um dia não compensam a falta de outro: cada dia é calculado separado.</p>' },
         { p: 'Feriado municipal não está sendo considerado.', r: '<p>Cadastre em Controle › Feriados e recalcule o mês.</p>' },
         { p: 'Apareceu erro de permissão ao sincronizar.', r: '<p>Abra a planilha e use o menu do projeto para autorizar os acessos (Agenda e planilhas externas). Pelo navegador o pedido de permissão não aparece.</p>' }

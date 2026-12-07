@@ -72,8 +72,17 @@ function sincronizarAusenciasPeloPainel(timeSelecionado) {
 function rotinaDiariaAusencias() {
   try { const a = new Date().getFullYear(); garantirFeriadosAnos_([a, a + 1]); }
   catch (e) { registrarLog_('Feriados automáticos', 'ERRO', e.toString()); }
+  let erroAus = null;
   try { Logger.log(sincronizarAusencias_('')); }
-  catch (e) { registrarLog_('Sincronização de Ausências', 'ERRO', e.toString()); throw e; }
+  catch (e) { registrarLog_('Sincronização de Ausências', 'ERRO', e.toString()); erroAus = e; }
+  // Dias 1 a 10 (período de ajustes da RMR, geração no dia 11): reprocessa todo dia o mês fechado de todos os times,
+  // para apontamentos atrasados entrarem sozinhos (os ajustes manuais da coluna G são preservados).
+  const dia = Number(Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'd'));
+  if (dia >= 1 && dia <= 10) {
+    try { Logger.log(buscarEProcessarMesFechado_('', null)); registrarLog_('Reprocessamento diário', 'SUCESSO', 'Mês fechado reprocessado automaticamente (dia ' + dia + ').'); }
+    catch (e) { registrarLog_('Reprocessamento diário', 'ERRO', e.toString()); }
+  }
+  if (erroAus) throw erroAus;
 }
 
 function sincronizarAusencias_(timeSelecionado) {
