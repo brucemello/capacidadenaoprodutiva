@@ -1,5 +1,8 @@
 # Capacidade Não Produtiva
 
+**Abrir o painel (App da Web):** https://script.google.com/a/macros/totvs.com.br/s/AKfycbzdFsi0uDOwFOcfhZR85I9AxWg4JaegvW1Bqn45NQi5SeqFXZbYzQmOAoGXO_0qt-_BLw/exec  
+Link fixo: cada publicação pelo GitHub atualiza esta mesma implantação (ID em `.github/deployment-id`).
+
 Código do Google Apps Script com deploy automático via GitHub Actions.
 
 ## Como funciona
